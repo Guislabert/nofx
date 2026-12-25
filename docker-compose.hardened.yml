@@ -58,10 +58,14 @@ services:
       start_period: 60s
 
   nofx-frontend:
-    build:
-      context: .
-      dockerfile: ./docker/Dockerfile.frontend
-    image: nofx-frontend:hardened
+    # The frontend needs the private charting-library submodule (web/vendor/charting),
+    # so it cannot be built from source without credentials for that repository.
+    # Use the published image pinned by digest instead of the mutable :latest tag.
+    #
+    # Its dist/ still contains the GTM-TM429527 loader, which ./hardened/nginx.conf
+    # neutralises with a CSP that allows neither googletagmanager.com nor inline script.
+    image: ghcr.io/nofxaios/nofx/nofx-frontend@sha256:73efad8e7eeb8c5a985ca01a1c6c8c84adf62db41bcc7e2259d4ebbca9d08331
+    pull_policy: missing
     container_name: nofx-frontend
     restart: unless-stopped
     read_only: true
