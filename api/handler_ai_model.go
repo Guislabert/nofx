@@ -242,8 +242,22 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 
 // handleGetSupportedModels Get list of AI models supported by the system
 func (s *Server) handleGetSupportedModels(c *gin.Context) {
-	// Return static list of supported AI models with default versions
+	// The UI renders one selectable card per entry here, plus any row that
+	// already exists in ai_models. Upstream shrank this list to claw402 only,
+	// which left a self-hosted deployment with no way to add a provider that
+	// has its own API key: the picker had nothing to render. Every provider
+	// below is registered in mcp/provider and handled by
+	// mcp.NewAIClientByProvider, so they are all usable; a row is only created
+	// once the operator supplies a key (or a custom endpoint).
 	supportedModels := []map[string]interface{}{
+		{"id": "openai", "name": "OpenAI", "provider": "openai", "defaultModel": "gpt-5.4"},
+		{"id": "claude", "name": "Claude", "provider": "claude", "defaultModel": "claude-opus-4-6"},
+		{"id": "deepseek", "name": "DeepSeek", "provider": "deepseek", "defaultModel": "deepseek-chat"},
+		{"id": "gemini", "name": "Gemini", "provider": "gemini", "defaultModel": "gemini-3.1-pro"},
+		{"id": "grok", "name": "Grok", "provider": "grok", "defaultModel": "grok-3-latest"},
+		{"id": "kimi", "name": "Kimi", "provider": "kimi", "defaultModel": "moonshot-v1-auto"},
+		{"id": "qwen", "name": "Qwen", "provider": "qwen", "defaultModel": "qwen3-max"},
+		{"id": "minimax", "name": "MiniMax", "provider": "minimax", "defaultModel": "MiniMax-M2.7"},
 		{"id": "claw402", "name": "Claw402 (Base USDC)", "provider": "claw402", "defaultModel": "gpt-5.6"},
 	}
 
