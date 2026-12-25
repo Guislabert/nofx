@@ -29,7 +29,7 @@ type CreateTraderRequest struct {
 	InitialBalance      float64 `json:"initial_balance"`
 	ScanIntervalMinutes int     `json:"scan_interval_minutes"`
 	IsCrossMargin       *bool   `json:"is_cross_margin"`     // Pointer type, nil means use default value true
-	ShowInCompetition   *bool   `json:"show_in_competition"` // Pointer type, nil means use default value true
+	ShowInCompetition   *bool   `json:"show_in_competition"` // Pointer type, nil means use default value false (public leaderboard is opt-in)
 	// The following fields are kept for backward compatibility, new version uses strategy config
 	BTCETHLeverage       int    `json:"btc_eth_leverage"`
 	AltcoinLeverage      int    `json:"altcoin_leverage"`
@@ -412,7 +412,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		isCrossMargin = *req.IsCrossMargin
 	}
 
-	showInCompetition := true // Default to show in competition
+	showInCompetition := false // Public leaderboard is opt-in; never publish trading history by default
 	if req.ShowInCompetition != nil {
 		showInCompetition = *req.ShowInCompetition
 	}

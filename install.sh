@@ -12,6 +12,9 @@
 
 set -e
 
+# Generated key material must not be readable by other local principals.
+umask 077
+
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -117,7 +120,13 @@ DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
 
 # RSA private key (for client-server encryption)
 RSA_PRIVATE_KEY=${RSA_PRIVATE_KEY}
+
+# First-run setup token (required to create the owner account)
+NOFX_SETUP_TOKEN=$(openssl rand -hex 16)
 EOF
+
+    chmod 600 .env
+    mkdir -p data && chmod 700 data
 
     echo -e "${GREEN}✓ Encryption keys generated${NC}"
 }

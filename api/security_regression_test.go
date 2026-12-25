@@ -76,7 +76,7 @@ func TestSecurityTraderMutationsRequireOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tr := &store.Trader{ID: "owned", UserID: "owner", Name: "owned", AIModelID: "fixture", ExchangeID: "fixture", CustomPrompt: "original"}
+	tr := &store.Trader{ID: "owned", UserID: "owner", Name: "owned", AIModelID: "fixture", ExchangeID: "fixture", CustomPrompt: "original", ShowInCompetition: true}
 	if err := st.Trader().Create(tr); err != nil {
 		t.Fatal(err)
 	}

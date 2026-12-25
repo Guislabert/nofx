@@ -9,8 +9,11 @@ func MaskSensitiveString(s string) string {
 		return ""
 	}
 	length := len(s)
-	if length <= 8 {
-		return "****" // String too short, hide everything
+	// Human-chosen secrets (exchange passphrases) are short. Revealing four
+	// leading and four trailing bytes of a 9-12 byte value is effectively a
+	// disclosure, so anything below 24 bytes is masked completely.
+	if length < 24 {
+		return "****"
 	}
 	return s[:4] + "****" + s[length-4:]
 }
