@@ -12,7 +12,11 @@ import (
 )
 
 // Private/Reserved IP ranges that should be blocked to prevent SSRF
-var privateIPBlocks []*net.IPNet
+var (
+	privateIPBlocks []*net.IPNet
+	// globalUnicastV6 is the only IPv6 space a user-controlled URL may reach.
+	globalUnicastV6 *net.IPNet
+)
 
 func init() {
 	// Initialize private IP blocks
@@ -30,6 +34,11 @@ func init() {
 		"::1/128",        // IPv6 loopback
 		"fe80::/10",      // IPv6 link-local
 		"fc00::/7",       // IPv6 unique local
+		"fec0::/10",      // deprecated IPv6 site-local
+		"::/96",          // IPv4-compatible (maps to an IPv4 destination)
+		"100::/64",       // discard-only
+		"2002::/16", // 6to4: embeds an IPv4 destination inside 2000::/3
+		"2001:0000::/32", // Teredo: same, plus an IPv4 server field
 	}
 
 	for _, cidr := range privateRanges {
@@ -37,6 +46,15 @@ func init() {
 		if err == nil {
 			privateIPBlocks = append(privateIPBlocks, block)
 		}
+	}
+
+	// Allowlist for IPv6: only the global unicast allocation is dialable.
+	// A blocklist of RFC1918-style ranges cannot cover address translation,
+	// so NAT64 (64:ff9b::/96, 64:ff9b:1::/48), IPv4-compatible (::/96) and
+	// unique-local space are excluded by requiring membership in 2000::/3
+	// and then re-checking the explicit ranges above.
+	if _, block, err := net.ParseCIDR("2000::/3"); err == nil {
+		globalUnicastV6 = block
 	}
 }
 
@@ -74,6 +92,17 @@ func isPrivateIP(ip net.IP) bool {
 	// Check against our explicit private ranges
 	for _, block := range privateIPBlocks {
 		if block.Contains(ip) {
+			return true
+		}
+	}
+
+	// IPv6 destinations must be inside the global unicast allocation. That single
+	// rule removes the address-translation gap: a NAT64 literal such as
+	// 64:ff9b::a9fe:a9fe is neither loopback, private, nor link-local, so the
+	// range checks above would let it through, yet on a NAT64 host it delivers
+	// to the IPv4 address it embeds.
+	if ip.To4() == nil {
+		if globalUnicastV6 == nil || !globalUnicastV6.Contains(ip) {
 			return true
 		}
 	}

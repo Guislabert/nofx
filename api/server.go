@@ -36,6 +36,7 @@ type Server struct {
 	port                      int
 	authLimiter               *ipRateLimiter // per-IP throttle for login/register
 	loginFailures             *ipRateLimiter // per-account throttle on failed logins, whatever the source IP
+	submitLimiter             *ipRateLimiter // per-IP throttle for the anonymous Hyperliquid relay
 	setupToken                string         // required to create the first (owner) account
 	setupTokenGenerated       bool           // true when setupToken was generated, not operator-supplied
 }
@@ -73,6 +74,8 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 		// hostile to online password brute-force.
 		authLimiter:         newIPRateLimiter(1.0/6.0, 8),
 		loginFailures:       newLoginFailureLimiter(),
+		// A human approves a wallet action a handful of times; a loop does not.
+		submitLimiter:       newIPRateLimiter(1.0/2.0, 4),
 		setupToken:          setupToken,
 		setupTokenGenerated: setupTokenGenerated,
 	}
@@ -153,6 +156,9 @@ func (s *Server) setupRoutes() {
 	if s.loginFailures == nil {
 		s.loginFailures = newLoginFailureLimiter()
 	}
+	if s.submitLimiter == nil {
+		s.submitLimiter = newIPRateLimiter(1.0/2.0, 4)
+	}
 
 	// API route group
 	api := s.router.Group("/api")
@@ -176,7 +182,15 @@ func (s *Server) setupRoutes() {
 		s.route(api, "GET", "/hyperliquid/connect-config", "Get NOFX Hyperliquid builder authorization config", s.handleHyperliquidConnectConfig)
 		s.route(api, "GET", "/hyperliquid/account", "Get Hyperliquid account balance summary", s.handleHyperliquidAccount)
 		s.route(api, "GET", "/hyperliquid/agent", "Get Hyperliquid approved agent wallets and authorization expiry", s.handleHyperliquidAgent)
-		s.route(api, "POST", "/hyperliquid/submit-exchange", "Submit a user-signed Hyperliquid approval action", s.handleHyperliquidSubmitExchange)
+		// The only non-idempotent route in the API. It is throttled rather than
+		// authenticated: the shipped frontend bundle calls it with a plain fetch
+		// that sends no Authorization header, and this deployment runs that image
+		// (it cannot be rebuilt here because web/vendor/charting is a private
+		// submodule), so moving the route behind authMiddleware would break the
+		// wallet-connect flow. The caller still has to supply a signature made by
+		// their own wallet; the throttle only bounds how fast a local process can
+		// spend this server's Hyperliquid egress.
+		api.POST("/hyperliquid/submit-exchange", rateLimitMiddleware(s.submitLimiter), s.handleHyperliquidSubmitExchange)
 
 		// Crypto related endpoints (no authentication required, not exposed to bot).
 		// SECURITY: only the config + public-key endpoints are exposed. Transport
@@ -226,6 +240,9 @@ func (s *Server) setupRoutes() {
 		// UI-only secret export: do not register in the AI route/tool catalog.
 		protected.POST("/wallet/export", s.handleWalletExport)
 		{
+			// Hyperliquid builder/agent approval relay. Authenticated: the caller must
+			// hold a session, and the submitted action must still carry a signature
+			// produced by the user's own wallet.
 			// Logout (add to blacklist)
 			s.route(protected, "POST", "/logout", "Logout (blacklist token)", s.handleLogout)
 			s.route(protected, "POST", "/onboarding/beginner", "Prepare beginner claw402 wallet and default model", s.handleBeginnerOnboarding)

@@ -133,3 +133,38 @@ func TestSecurityPinnedConnectionPreservesHost(t *testing.T) {
 		t.Fatal(string(b))
 	}
 }
+
+func TestSecurityPrivateIPRejectsTranslatedIPv6(t *testing.T) {
+	// Address-translation prefixes embed an IPv4 destination and are not
+	// globally routable in the IPv6 sense: NAT64, IPv4-compatible, 6to4,
+	// Teredo, unique-local and site-local.
+	for _, raw := range []string{
+		"64:ff9b::a9fe:a9fe",
+		"64:ff9b::7f00:1",
+		"::a9fe:a9fe",
+		"2002:a9fe:a9fe::1",
+		"fd00::1",
+		"fec0::1",
+		"fe80::1",
+	} {
+		ip := net.ParseIP(raw)
+		if ip == nil {
+			t.Fatalf("unparseable fixture %q", raw)
+		}
+		if !isPrivateIP(ip) {
+			t.Fatalf("%s must be treated as a non-public destination", raw)
+		}
+	}
+
+	// Real public destinations stay dialable, including the documentation
+	// ranges used by the other fixtures in this package.
+	for _, raw := range []string{"203.0.113.9", "198.51.100.7", "2001:db8::1", "2000::"} {
+		ip := net.ParseIP(raw)
+		if ip == nil {
+			t.Fatalf("unparseable fixture %q", raw)
+		}
+		if isPrivateIP(ip) {
+			t.Fatalf("%s must remain dialable", raw)
+		}
+	}
+}

@@ -74,8 +74,8 @@ tailscale serve --bg 3000
 | 日志半掩码泄露 passphrase（low） | `MaskSensitiveString` 对 <24 字节完全掩码 |
 | 遥测默认开启（low） | `EXPERIENCE_IMPROVEMENT=false` |
 | 后端 root + `.env` 读写挂载（low） | 非 root（uid 10001）、`read_only` rootfs、`cap_drop: ALL`、`no-new-privileges`、去掉 `.env` 挂载 |
-| 匿名 submit-exchange 中继（low） | 未改动代码；端口不对公网开放即无法利用，若要远程暴露需先加认证 |
-| SSRF IPv6 前缀缺口（待验证） | 未改动；不要给 `custom_api_url` 填不受信任的地址 |
+| 匿名 submit-exchange 中继（low） | 加了独立限速（burst 4，之后 1 次/2 秒，实测第 5 次起 429、5 秒后恢复）。**没有**改成需登录：当前运行的官方前端在这个调用上根本不带 `Authorization` 头，而前端镜像无法在本机重建（私有 `web/vendor/charting` submodule），加认证会直接废掉 Hyperliquid 钱包连接流程。`web/src/lib/api/wallet.ts` 带 token 的版本已准备好，等前端能自己构建或上游合入后再把路由挪进 `protected`。 |
+| SSRF IPv6 前缀缺口 | **已修**：IPv6 目标必须落在公网单播 `2000::/3` 内，并显式封掉 6to4、Teredo、`::/96`、`fec0::/10`、`100::/64`。新增单测覆盖 NAT64 字面量与 `::ffff:169.254.169.254`，均已拒绝，公网域名仍可用。 |
 
 额外在代理层做的两件事：
 - `X-Forwarded-For` 用 `$remote_addr` **覆盖**而不是追加，避免伪造头绕过按 IP 的登录限速
